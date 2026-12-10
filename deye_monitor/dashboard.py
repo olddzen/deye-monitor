@@ -40,7 +40,7 @@ def heatmap(outages, start: float, end: float, tz: str) -> List[List[float]]:
 DAILY_DAYS = 100
 
 
-def daily(db: Storage, outages, now: float, tz: str, tariff: float, n_days: int = 30) -> List[dict]:
+def daily(db: Storage, outages, now: float, tz: str, tariff, n_days: int = 30) -> List[dict]:
     zone = ZoneInfo(tz)
     today = datetime.fromtimestamp(now, zone).replace(hour=0, minute=0, second=0, microsecond=0)
     rows = []
@@ -78,16 +78,16 @@ def build_data(db: Storage, cfg, now: float) -> dict:
     """Everything the dashboard draws, compact enough for one KV value (< 200 KB)."""
     tz = cfg.tz
     outs60 = db.outages_between(now - 60 * DAY, now)
-    days = daily(db, db.outages_between(now - DAILY_DAYS * DAY - DAY, now), now, tz, cfg.tariff_uah, DAILY_DAYS)
+    days = daily(db, db.outages_between(now - DAILY_DAYS * DAY - DAY, now), now, tz, cfg.tariff, DAILY_DAYS)
     unsure = {round(s) for s, _ in db.uncertain_outages_between(now - 60 * DAY, now)}
     week = A.outage_stats(outs60, now - 7 * DAY, now, tz)
     prev = A.outage_stats(outs60, now - 14 * DAY, now - 7 * DAY, tz)
     pts7 = db.points_between(now - 7 * DAY, now)
     pts30 = db.points_between(now - 30 * DAY, now)
-    ins = A.consumption_insights([p for p in pts30 if p["ts"] >= now - 14 * DAY], now, tz, cfg.tariff_uah)
+    ins = A.consumption_insights([p for p in pts30 if p["ts"] >= now - 14 * DAY], now, tz, cfg.tariff)
     per = A.battery_per_outage(db.points_between(now - 60 * DAY, now), outs60, now)
     bat = A.battery_stats(pts30, per, cfg.battery_kwh, cfg.battery_cutoff_soc)
-    en = A.energy_stats(pts30, cfg.tariff_uah, tz)
+    en = A.energy_stats(pts30, cfg.tariff, tz)
     drain = A.real_drain(per, bat.capacity_kwh or cfg.battery_kwh)
     gq = A.grid_quality(pts30, cfg.grid_voltage_min)
     coverage = sum(1 for p in pts30 if p.get("soc") is not None) / max(len(pts30), 1)
@@ -126,6 +126,8 @@ def build_data(db: Storage, cfg, now: float) -> dict:
                     "self_use_w": _r(drain.self_use_w, 0), "drain_samples": drain.samples},
         "energy30": {"load_kwh": _r(en.load_kwh), "import_kwh": _r(en.import_kwh),
                      "cost_uah": _r(en.cost_uah, 0), "tariff": cfg.tariff_uah,
+                     "tariff_night": cfg.tariff.night, "night_from": cfg.tariff.night_from,
+                     "night_to": cfg.tariff.night_to,
                      "base_load_w": _r(en.base_load_w, 0)},
         "grid30": {"v_min": _r(gq.v_min, 0), "v_max": _r(gq.v_max, 0), "v_avg": _r(gq.v_avg, 0),
                    "low_pct": _r(gq.low_share * 100), "high_pct": _r(gq.high_share * 100),
@@ -145,7 +147,7 @@ def build_data(db: Storage, cfg, now: float) -> dict:
 
 
 # ---------------- one day in detail (app's day picker) ----------------
-def day_detail(db: Storage, day: str, tz: str, tariff: float, threshold: float, now: float) -> Optional[dict]:
+def day_detail(db: Storage, day: str, tz: str, tariff, threshold: float, now: float) -> Optional[dict]:
     """All 5-minute points of one local day plus its totals; None when the day has no data."""
     zone = ZoneInfo(tz)
     d0 = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=zone)

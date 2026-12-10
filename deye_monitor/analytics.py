@@ -5,7 +5,7 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 from zoneinfo import ZoneInfo
 
 Outage = Tuple[float, Optional[float]]
@@ -51,6 +51,48 @@ def covered_seconds(points: Sequence[dict], max_gap: int = MAX_GAP) -> float:
     count it doesn't depend on how often Deye uploads (every 5 min or every minute)."""
     ts = sorted(float(p["ts"]) for p in points)
     return sum(b - a for a, b in zip(ts, ts[1:]) if 0 < b - a <= max_gap)
+
+
+@dataclass(frozen=True)
+class Tariff:
+    """₴/kWh by local hour. Two-zone meter: `night` from `night_from` to `night_to` (23–07), else `day`."""
+    day: float
+    night: Optional[float] = None
+    night_from: int = 23
+    night_to: int = 7
+
+    def at(self, hour: int) -> float:
+        if self.night is None:
+            return self.day
+        lo, hi = self.night_from, self.night_to
+        is_night = (hour >= lo or hour < hi) if lo > hi else lo <= hour < hi
+        return self.night if is_night else self.day
+
+    @property
+    def blended(self) -> float:
+        """Average over a day of constant load (standby, projections without hourly detail)."""
+        return sum(self.at(h) for h in range(24)) / 24
+
+
+TariffLike = Union[float, Tariff]
+
+
+def as_tariff(t: TariffLike) -> Tariff:
+    return t if isinstance(t, Tariff) else Tariff(day=float(t))
+
+
+def import_cost_uah(points: Sequence[dict], tariff: TariffLike, tz: str, max_gap: int = MAX_GAP) -> float:
+    """Cost of grid import, each 5-minute step priced by the zone of the hour it starts in."""
+    t, zone = as_tariff(tariff), ZoneInfo(tz)
+    total = 0.0
+    for a, b in zip(points, points[1:]):
+        va, vb = a.get("grid_power"), b.get("grid_power")
+        dt = b["ts"] - a["ts"]
+        if va is None or vb is None or dt <= 0 or dt > max_gap:
+            continue
+        wh = (max(va, 0) + max(vb, 0)) / 2 * dt / 3600
+        total += wh / 1000 * t.at(datetime.fromtimestamp(a["ts"], zone).hour)
+    return total
 
 
 def integrate_kwh(points: Sequence[dict], key: str, sign: int = 0, max_gap: int = MAX_GAP) -> float:
@@ -221,7 +263,7 @@ class EnergyStats:
     base_load_w: Optional[float]
 
 
-def energy_stats(points: Sequence[dict], tariff: float, tz: str) -> EnergyStats:
+def energy_stats(points: Sequence[dict], tariff: TariffLike, tz: str) -> EnergyStats:
     load = integrate_kwh(points, "load_power")
     imp = integrate_kwh(points, "grid_power", +1)
     net_battery = integrate_kwh(points, "battery_power")  # + discharged, − charged
@@ -230,7 +272,7 @@ def energy_stats(points: Sequence[dict], tariff: float, tz: str) -> EnergyStats:
                    and 1 <= datetime.fromtimestamp(p["ts"], zone).hour < 5)
     base = statistics.median(night) if night else None
     return EnergyStats(load_kwh=load, import_kwh=imp, losses_kwh=max(0.0, imp + net_battery - load),
-                       cost_uah=imp * tariff, base_load_w=base)
+                       cost_uah=import_cost_uah(points, tariff, tz), base_load_w=base)
 
 
 @dataclass
@@ -278,7 +320,7 @@ class Insights:
     evening_share: Optional[float]      # share of consumption between 18 and 23
 
 
-def consumption_insights(pts14: Sequence[dict], now: float, tz: str, tariff: float) -> Insights:
+def consumption_insights(pts14: Sequence[dict], now: float, tz: str, tariff: TariffLike) -> Insights:
     """What eats the energy: hourly profile, standby, week-over-week, projected bill."""
     zone = ZoneInfo(tz)
     sums, counts = [0.0] * 24, [0] * 24
@@ -305,8 +347,9 @@ def consumption_insights(pts14: Sequence[dict], now: float, tz: str, tariff: flo
     for p in pts14:
         days.setdefault(datetime.fromtimestamp(p["ts"], zone).strftime("%Y-%m-%d"), []).append(p)
     today = datetime.fromtimestamp(now, zone).strftime("%Y-%m-%d")
-    full = [integrate_kwh(v, "grid_power", +1) for k, v in days.items() if k != today and len(v) > 0.8 * 288]
-    imp_day = statistics.mean(full) if full else None
+    full = [v for k, v in days.items() if k != today and len(v) > 0.8 * 288]
+    imp_day = statistics.mean(integrate_kwh(v, "grid_power", +1) for v in full) if full else None
+    cost_day = statistics.mean(import_cost_uah(v, tariff, tz) for v in full) if full else None
     known = [w for w in hourly if w is not None]
     total = sum(known)
     evening = sum(w for h, w in enumerate(hourly) if w is not None and 18 <= h < 23)
@@ -315,8 +358,9 @@ def consumption_insights(pts14: Sequence[dict], now: float, tz: str, tariff: flo
     standby_kwh = base * 24 * 30 / 1000 if base else None
     return Insights(
         hourly_w=hourly, base_load_w=base, week_kwh=week, prev_week_kwh=prev, import_day_kwh=imp_day,
-        month_cost_uah=imp_day * 30 * tariff if imp_day is not None else None,
-        standby_month_kwh=standby_kwh, standby_month_uah=standby_kwh * tariff if standby_kwh else None,
+        month_cost_uah=cost_day * 30 if cost_day is not None else None,
+        standby_month_kwh=standby_kwh,
+        standby_month_uah=standby_kwh * as_tariff(tariff).blended if standby_kwh else None,
         peak_hour=max(range(24), key=lambda h: hourly[h] or 0) if known else None,
         evening_share=evening / total if total else None)
 

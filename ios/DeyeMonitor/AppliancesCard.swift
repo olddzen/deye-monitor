@@ -5,7 +5,7 @@ import SwiftUI
 struct AppliancesCard: View {
     let live: ApplianceSnapshot?
     let stats: [ApplianceStat]
-    let tariff: Double?
+    let tariff: Tariff?
 
     private struct Row: Identifiable {
         let id: String
@@ -45,7 +45,7 @@ struct AppliancesCard: View {
                 HStack {
                     Text("Разом за 30 днів").font(.subheadline.weight(.semibold))
                     Spacer()
-                    Text("\(Fmt.number(total)) кВт·год" + (tariff.map { " · ≈ \(Int(total * $0)) ₴" } ?? ""))
+                    Text("\(Fmt.number(total)) кВт·год" + (tariff.map { " · ≈ \(Int(total * $0.blended)) ₴" } ?? ""))
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
                 }
             }

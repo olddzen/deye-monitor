@@ -40,7 +40,7 @@ def build_report(db: Storage, cfg, start: float, end: float, title: str,
     per = A.battery_per_outage(db.points_between(start - 60 * 86400, end),
                                db.outages_between(start - 60 * 86400, end), end)
     bat = A.battery_stats(pts, per, cfg.battery_kwh, cfg.battery_cutoff_soc)
-    en = A.energy_stats(pts, cfg.tariff_uah, tz)
+    en = A.energy_stats(pts, cfg.tariff, tz)
     gq = A.grid_quality(pts, cfg.grid_voltage_min)
     alerts = A.alert_counts(db.alerts_between(start, end), min_level=1)
 
@@ -100,7 +100,7 @@ def build_report(db: Storage, cfg, start: float, end: float, title: str,
                  f"≈ {en.cost_uah:.0f} грн")
     extra = []
     if coverage >= 0.8:
-        extra.append(f"втрати системи ≈ {en.losses_kwh:.1f} кВт·год ({en.losses_kwh * cfg.tariff_uah:.0f} грн)")
+        extra.append(f"втрати системи ≈ {en.losses_kwh:.1f} кВт·год ({en.losses_kwh * cfg.tariff.blended:.0f} грн)")
     if en.base_load_w is not None and en.base_load_w >= 5:
         extra.append(f"вночі квартира споживає ~{en.base_load_w:.0f} Вт")
     if extra:

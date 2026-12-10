@@ -255,7 +255,7 @@ def publish_days(cfg: Config, db: Storage) -> None:
         days = {}
         for k in chunk:
             try:
-                d = day_detail(db, k, cfg.tz, cfg.tariff_uah, cfg.grid_voltage_min, now)
+                d = day_detail(db, k, cfg.tz, cfg.tariff, cfg.grid_voltage_min, now)
             except Exception as exc:
                 log.warning("day %s failed: %s", k, type(exc).__name__)
                 continue

@@ -274,7 +274,31 @@ struct EnergyStats: Decodable {
     let importKwh: Double?
     let costUah: Double?
     let tariff: Double?
+    let tariffNight: Double?
+    let nightFrom: Int?
+    let nightTo: Int?
     let baseLoadW: Double?
+
+    var plan: Tariff? {
+        tariff.map { Tariff(day: $0, night: tariffNight, nightFrom: nightFrom ?? 23, nightTo: nightTo ?? 7) }
+    }
+}
+
+/// ₴/kWh by local hour: a two-zone meter charges `night` from `nightFrom` to `nightTo` (23–07).
+struct Tariff: Equatable {
+    let day: Double
+    var night: Double? = nil
+    var nightFrom = 23
+    var nightTo = 7
+
+    func at(hour: Int) -> Double {
+        guard let night else { return day }
+        let isNight = nightFrom > nightTo ? (hour >= nightFrom || hour < nightTo) : (hour >= nightFrom && hour < nightTo)
+        return isNight ? night : day
+    }
+
+    /// Average over a day of constant load.
+    var blended: Double { (0..<24).map { at(hour: $0) }.reduce(0, +) / 24 }
 }
 
 struct GridStats: Decodable {

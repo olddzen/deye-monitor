@@ -763,7 +763,7 @@ function extra(D) {
       <div class="tile"><div class="k">Віддала батарея</div><div class="v num">${n1(b.discharged_30d)} <small>кВт·год</small></div><div class="d">циклів за весь час ${n1(b.cycles_total)} з ~6000</div></div>
       <div class="tile"><div class="k">Температура, макс.</div><div class="v num">${b.temp_max ?? "—"}° / ${b.inverter_temp_max ?? "—"}°</div><div class="d">батарея / інвертор</div></div>
       <div class="tile"><div class="k">Напруга мережі</div><div class="v num">${g.v_min ?? "—"}–${g.v_max ?? "—"} <small>В</small></div><div class="d">середня ${g.v_avg ?? "—"} В${g.low_pct ? ` · &lt;207 В ${n1(g.low_pct)}%` : ""}</div></div>
-      <div class="tile"><div class="k">Спожито квартирою</div><div class="v num">${n1(e.load_kwh)} <small>кВт·год</small></div><div class="d">${e.base_load_w >= 5 ? `вночі ~${e.base_load_w} Вт` : `тариф ${e.tariff} ₴`}</div></div>
+      <div class="tile"><div class="k">Спожито квартирою</div><div class="v num">${n1(e.load_kwh)} <small>кВт·год</small></div><div class="d">${e.base_load_w >= 5 ? `вночі ~${e.base_load_w} Вт` : `тариф ${e.tariff}${e.tariff_night ? ' / ' + e.tariff_night : ''} ₴`}</div></div>
     </div>
     ${b.coverage !== null && b.coverage < 80 ? `<div class="chip" style="margin-top:10px;display:inline-block;background:var(--warning-soft)">⚠️ BMS передавав дані лише ${b.coverage}% часу</div>` : ""}
     <h2 style="margin-top:16px">Аварії Deye</h2><div class="chips">${chips}</div></section>`;

@@ -69,7 +69,7 @@ struct SystemView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(Fmt.number(e?.importKwh)) кВт·год з мережі").font(.subheadline)
-                    Text("спожито \(Fmt.number(e?.loadKwh)) · тариф \(Fmt.number(e?.tariff, digits: 2)) ₴").font(.caption).foregroundStyle(.secondary)
+                    Text("спожито \(Fmt.number(e?.loadKwh)) · тариф \(e?.tariffNight.map { "\(Fmt.number(e?.tariff, digits: 2)) / \(Fmt.number($0, digits: 2))" } ?? Fmt.number(e?.tariff, digits: 2)) ₴").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

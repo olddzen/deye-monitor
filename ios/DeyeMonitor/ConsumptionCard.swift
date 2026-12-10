@@ -4,7 +4,7 @@ import SwiftUI
 /// «Що їсть енергію»: typical day profile, standby cost, week-over-week and the projected bill.
 struct ConsumptionCard: View {
     let insights: Insights
-    let tariff: Double?
+    let tariff: Tariff?
 
     private struct Bar: Identifiable {
         let hour: Int
@@ -86,7 +86,7 @@ struct ConsumptionCard: View {
         guard let base else { return nil }
         if base >= 150 {
             let saved = 50.0 * 24 * 30 / 1000  // kWh a month per 50 W of standby
-            let uah = tariff.map { " (≈ \(Int(saved * $0)) ₴)" } ?? ""
+            let uah = tariff.map { " (≈ \(Int(saved * $0.blended)) ₴)" } ?? ""
             return "Фон \(Int(base)) Вт — це багато: щось працює й уночі. Кожні 50 Вт фону — це \(Int(saved)) кВт·год на місяць\(uah) і мінус години роботи від батареї."
         }
         return "Фон \(Int(base)) Вт — у нормі. Без світла саме він визначає, скільки протримається батарея вночі."

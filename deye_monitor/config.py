@@ -63,6 +63,8 @@ class Config:
     cloud_stale_after: int = 1200
     alert_min_level: int = 2
     tariff_uah: float = 4.32
+    # two-zone meter: night price 23:00–07:00 (×0.5 of the day price); 0 = single-zone meter
+    tariff_night_uah: float = 2.16
     battery_kwh: float = 11.8
     battery_cutoff_soc: float = 10.0
     backfill_days: int = 45
@@ -70,6 +72,11 @@ class Config:
     cache_secret: str = ""
     morning_hour: int = 8  # local hour for the morning summary; -1 disables it
     live_alerts: str = "python"  # "worker": the Cloudflare worker sends live alerts, Python stays quiet
+
+    @property
+    def tariff(self):
+        from .analytics import Tariff
+        return Tariff(day=self.tariff_uah, night=self.tariff_night_uah or None)
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -110,6 +117,7 @@ class Config:
             cloud_stale_after=_int("DEYE_CLOUD_STALE_AFTER", 1200),
             alert_min_level=_int("ALERT_MIN_LEVEL", 2),
             tariff_uah=_float("TARIFF_UAH", 4.32),
+            tariff_night_uah=_float("TARIFF_NIGHT_UAH", 2.16),
             battery_kwh=_float("BATTERY_KWH", 11.8),
             battery_cutoff_soc=_float("BATTERY_CUTOFF_SOC", 10.0),
             backfill_days=_int("BACKFILL_DAYS", 30),

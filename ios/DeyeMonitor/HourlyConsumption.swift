@@ -53,7 +53,7 @@ struct HourlyConsumptionCard: View {
     let detail: DayDetail
     /// Average load by local hour over the last 14 days (W ≈ Wh per hour), for the "typical" line.
     var typical: [Double?]? = nil
-    var tariff: Double? = nil
+    var tariff: Tariff? = nil
     /// Inside another card: no background or title of its own.
     var embedded = false
     var onSwipe: ((Int) -> Void)? = nil
@@ -72,7 +72,7 @@ struct HourlyConsumptionCard: View {
         let base = night.isEmpty ? nil : night.sorted()[night.count / 2]
         let typ = (typical ?? []).count == 24 ? typical! : nil
         let maxWh = max(known.map(\.wh).max() ?? 0, typ?.compactMap { $0 }.max() ?? 0, 1)
-        let gridTotal = known.reduce(0) { $0 + $1.gridWh }
+        let gridCost: Double? = tariff == nil ? nil : known.compactMap { cost($0) }.reduce(0, +)
         // hours well above the usual for that hour (at least 300 Wh more and twice as much)
         let unusual = known.filter { h in
             guard let t = typ?[h.hour] else { return false }
@@ -169,7 +169,7 @@ struct HourlyConsumptionCard: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     fact("За день", kwh(total), [
                         battery > 1 ? "\(Int((battery / max(total, 1) * 100).rounded())) % з батареї" : "усе з мережі",
-                        tariff.map { "≈ \(uah(gridTotal * $0 / 1000))" },
+                        gridCost.map { "≈ \(uah($0))" },
                     ].compactMap { $0 }.joined(separator: " · "))
                     fact("Фон уночі", base.map { "\(Int($0.rounded())) Вт" } ?? "—",
                          base.map { "≈ \(Fmt.number($0 * 24 / 1000, digits: 1)) кВт·год за добу" } ?? "00–06")
@@ -236,7 +236,7 @@ struct HourlyConsumptionCard: View {
                 "макс. \(Int(h.peakW.rounded())) Вт",
                 h.batteryWh >= 1 ? "з батареї \(wh(h.batteryWh))" : nil,
                 h.offMin >= 1 ? "без світла \(Int(h.offMin.rounded())) хв" : nil,
-                tariff.map { "≈ \(uah(h.gridWh * $0 / 1000))" },
+                cost(h).map { "≈ \(uah($0))" },
                 (typical?.count == 24 ? typical?[h.hour] : nil).map { "зазвичай \(wh($0))" },
             ].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -271,7 +271,7 @@ struct HourlyConsumptionCard: View {
                         .clipShape(Capsule())
                     }
                     .frame(height: 5)
-                    Text(!h.hasData ? "—" : tariff.map { Fmt.number(h.gridWh * $0 / 1000, digits: 2) }
+                    Text(!h.hasData ? "—" : cost(h).map { Fmt.number($0, digits: 2) }
                          ?? h.avgW.map { "\(Int($0.rounded()))" } ?? "—").frame(width: 52, alignment: .trailing)
                     Text(h.hasData ? "\(Int(h.peakW.rounded()))" : "—").frame(width: 56, alignment: .trailing)
                     Text(h.hasData ? "\(Int(h.wh.rounded()))" : "—").frame(width: 56, alignment: .trailing)
@@ -306,6 +306,8 @@ struct HourlyConsumptionCard: View {
 
     private func range(_ h: HourStat) -> String { String(format: "%02d:00–%02d:00", h.hour, (h.hour + 1) % 24) }
     private func wh(_ v: Double) -> String { v >= 1000 ? kwh(v) : "\(Int(v.rounded())) Вт·год" }
+    private func cost(_ h: HourStat) -> Double? { tariff.map { h.gridWh * $0.at(hour: h.hour) / 1000 } }
+
     private func uah(_ v: Double) -> String { v < 10 ? "\(Fmt.number(v, digits: 1)) ₴" : "\(Int(v.rounded())) ₴" }
     private func kwh(_ v: Double) -> String { "\(Fmt.number(v / 1000, digits: 2)) кВт·год" }
 }

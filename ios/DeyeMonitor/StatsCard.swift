@@ -6,7 +6,7 @@ import SwiftUI
 struct StatsCard: View {
     let rows: [DayRow]
     var typical: [Double?]? = nil
-    var tariff: Double? = nil
+    var tariff: Tariff? = nil
 
     enum Scale: Int, CaseIterable, Identifiable {
         case day, week, month
